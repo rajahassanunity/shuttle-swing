@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Shuttle Swing Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful sports-hall arcade, made for quick feel-testing
+   IDEA: a sports hall court at night, scoreboard on top
+   PICTURE: full-screen side-view court, two players, net, shuttle trail
+   COLOUR and TYPE: hall green floor, white lines, shuttle yellow accent; Rubik
+   LAYOUT: canvas fills screen, HUD top, menu overlay card centred */
+:root{--bg:#0d3b2e;--ink:#f4f7f2;--acc:#ffd23f;--card:#10241d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px;pointer-events:none;gap:10px}
+.score{font-weight:800;font-size:clamp(26px,6vw,44px);line-height:1;letter-spacing:.5px}
+.score span{color:var(--acc)}
+.small{font-size:13px;opacity:.85}
+#meter{width:120px;height:10px;background:#ffffff22;border-radius:6px;position:relative;overflow:hidden;margin-top:6px}
+#meterFill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--acc)}
+#meterLine{position:absolute;top:0;bottom:0;width:2px;background:#ff5a5a;left:33.3%}
+#gear{pointer-events:auto;width:44px;height:44px;border-radius:12px;border:0;background:#ffffff1f;color:var(--ink);font-size:22px}
+#fb{position:fixed;left:0;right:0;top:38%;text-align:center;font-weight:800;font-size:clamp(28px,7vw,56px);color:var(--acc);text-shadow:0 3px 0 #0006;pointer-events:none;opacity:0;transition:opacity .15s}
+#menu{position:fixed;inset:0;background:#06150fcc;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+#menu.hide{display:none}
+.card{background:var(--card);border-radius:18px;padding:18px;max-width:520px;width:100%;box-shadow:0 20px 60px #0008;max-height:100%;overflow:auto}
+h1{margin:0 0 4px;font-size:30px;line-height:1.05}
+h1 b{color:var(--acc)}
+p{margin:6px 0 12px;font-size:15px;opacity:.9}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+button.b{min-height:44px;padding:10px 14px;border-radius:12px;border:2px solid #ffffff33;background:transparent;color:var(--ink);font:600 16px Rubik,sans-serif;flex:1}
+button.b.on{background:var(--acc);color:#1b1b1b;border-color:var(--acc)}
+button.go{background:var(--acc);color:#1b1b1b;border:0;font-weight:800;font-size:18px}
+label{display:block;font-size:14px;margin-top:10px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+#sensStat{font-size:13px;margin-top:6px;color:#9fe3b9}
+.hint{font-size:13px;opacity:.75;margin-top:10px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div>
+    <div class="score">You <span id="sP">0</span> – <span id="sA">0</span> AI</div>
+    <div class="small" id="stats">Hits 0 · Jaldi 0 · Der se 0</div>
+  </div>
+  <div style="text-align:right">
+    <button id="gear" aria-label="Settings">⚙</button>
+    <div class="small" id="modeLbl">Mobile mode</div>
+    <div id="meter"><div id="meterFill"></div><div id="meterLine"></div></div>
+    <div class="small" id="lastSw">Swing: –</div>
+  </div>
+</div>
+<div id="fb"></div>
+<div id="menu">
+  <div class="card">
+    <h1>Shuttle <b>Swing</b></h1>
+    <p>Phone ko racket ki tarah pakdo. Jab shuttle aap ke paas aaye tab swing karo. Halka swing = drop shot, normal = clear, zor ka swing (oopar shuttle par) = smash. Player khud chal kar shuttle tak jaata hai, aap ka kaam sirf timing hai.</p>
+    <div class="row">
+      <button class="b on" id="mMob">📱 Mobile mode</button>
+      <button class="b" id="mTv">📺 TV mode (cast)</button>
+    </div>
+    <div class="row"><button class="b" id="sensBtn">Sensors ON karo</button></div>
+    <div id="sensStat">Sensors abhi off hain. Bina sensor ke screen tap/swipe karke bhi khel sakte ho.</div>
+    <label>Sensitivity: <b id="sensV">1.0</b>× (zyada = halka swing bhi count hoga)
+      <input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="1"></label>
+    <label>Lag compensation: <b id="lagV">90</b> ms (TV cast mein 200–350 rakho)
+      <input type="range" id="lag" min="0" max="500" step="10" value="90"></label>
+    <label>AI level
+      <div class="row" style="margin:4px 0">
+        <button class="b on" id="aiE">Easy</button><button class="b" id="aiN">Normal</button>
+      </div></label>
+    <div class="row"><button class="b go" id="start">Start</button></div>
+    <div class="hint">Desktop test: Z = drop, X = clear, C = smash. Meter mein laal line threshold hai; swing usse paar ho to count hota hai.</div>
+  </div>
+</div>
+<script>
+{
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const G=9.8,K=0.21,NET_H=1.55,HALF=6.7;
+const cfg={mode:'mob',sens:1,lag:90,ai:'easy'};
+const MODES={mob:{acc:11,rot:280,lag:90},tv:{acc:22,rot:600,lag:260}};
+try{const s=JSON.parse(localStorage.getItem('ss_cfg')||'null');if(s)Object.assign(cfg,s)}catch(e){}
+function saveCfg(){try{localStorage.setItem('ss_cfg',JSON.stringify(cfg))}catch(e){}}
+
+// ---------- physics ----------
+function step(s,dt){const sp=Math.hypot(s.vx,s.vy);s.vx+=-K*sp*s.vx*dt;s.vy+=(-G-K*sp*s.vy)*dt;s.x+=s.vx*dt;s.y+=s.vy*dt}
+function simulate(x,y,vx,vy){const s={x,y,vx,vy};let netY=null,t=0;const dt=1/240;
+  while(s.y>0&&t<8){const px=s.x;step(s,dt);t+=dt;if(netY===null&&Math.sign(px)!==Math.sign(s.x)&&px!==0)netY=s.y}
+  return{landX:s.x,netY}}
+function findSpeed(x0,y0,dir,tx,ang){const a=ang*Math.PI/180,want=Math.abs(tx-x0);let lo=2,hi=90,r=null;
+  for(let i=0;i<22;i++){const v=(lo+hi)/2;r=simulate(x0,y0,dir*v*Math.cos(a),v*Math.sin(a));
+    if(Math.abs(r.landX-x0)<want)lo=v;else hi=v}
+  const v=(lo+hi)/2;return{v,a,r:simulate(x0,y0,dir*v*Math.cos(a),v*Math.sin(a))}}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const SHOTS={
+  clear:{t:[4.9,6.2],ang:[45,50,56,62]},
+  drop:{t:[1.0,2.2],ang:[12,22,32,42,55]},
+  smash:{t:[3.0,5.2],ang:[-14,-10,-6,-2,3,8,14]},
+  serve:{t:[3.6,5.6],ang:[35,45,55]}
+};
+function planShot(x0,y0,dir,type,err){const S=SHOTS[type];let tx=dir*rnd(S.t[0],S.t[1]);
+  if(err==='out')tx=dir*rnd(6.95,7.6);
+  for(const ang of S.ang){const f=findSpeed(x0,y0,dir,tx,ang);
+    const netOk=f.r.netY!==null&&f.r.netY>NET_H+0.12;
+    if((netOk||err==='net')&&Math.abs(f.r.landX-tx)<0.6){
+      if(err==='net'){const g=findSpeed(x0,y0,dir,dir*1.5,-8);return{vx:dir*g.v*Math.cos(g.a),vy:g.v*Math.sin(g.a)}}
+      return{vx:dir*f.v*Math.cos(f.a),vy:f.v*Math.sin(f.a)}}}
+  const f=findSpeed(x0,y0,dir,dir*5,58);return{vx:dir*f.v*Math.cos(f.a),vy:f.v*Math.sin(f.a)}}
+function predictContact(s,side){const p={...s};const dt=1/120;
+  for(let t=0;t<6;t+=dt){step(p,dt);if(p.y<=0)return p.x;
+    if(Math.sign(p.x)===side&&p.vy<0&&p.y<1.75)return p.x}return s.x}
+
+// ---------- state ----------
+const W={sh:{x:0,y:0,vx:0,vy:0},trail:[],pl:{x:-3.5,tx:-3.5,sw:0},ai:{x:3.5,tx:3.5,sw:0},
+  state:'menu',server:'player',last:null,score:{p:0,a:0},t0:0,lastIn:-1e9,lastInState:null,
+  stats:{hit:0,early:0,late:0},netHit:false,endAt:0,winner:null};
+function resetServe(){W.state='serve';W.netHit=false;W.trail=[];W.last=null;
+  W.pl.x=W.pl.tx=-3.5;W.ai.x=W.ai.tx=3.5;W.lastIn=-1e9;
+  if(W.server==='player'){W.sh={x:-3.0,y:1.0,vx:0,vy:0};show('Swing = serve',900)}
+  else{W.sh={x:3.0,y:1.0,vx:0,vy:0};W.t0=performance.now()+1100}}
+function launch(who,v,label){W.sh.vx=v.vx;W.sh.vy=v.vy;W.last=who;W.state='rally';
+  const other=who==='player'?W.ai:W.pl;other.tx=clampSide(predictContact(W.sh,who==='player'?1:-1),who==='player'?1:-1);
+  if(label)show(label,500)}
+function clampSide(x,side){return side<0?Math.min(-0.7,Math.max(-6.4,x-0.25)):Math.max(0.7,Math.min(6.4,x+0.25))}
+function inZone(who){const s=W.sh,p=who==='player'?W.pl:W.ai,d=who==='player'?1:-1;const rel=(s.x-p.x)*d;
+  return W.state==='rally'&&W.last!==who&&rel>-1.2&&rel<1.0&&s.y>0.35&&s.y<3.0}
+
+// ---------- swing ----------
+function swing(power,tEdge){const P=W.pl;P.sw=performance.now();$('lastSw').textContent='Swing: '+power.toFixed(1)+'×';
+  if(W.state==='serve'&&W.server==='player'){hitFx();launch('player',planShot(W.sh.x,W.sh.y,1,'serve'),'Serve!');return}
+  if(W.state!=='rally')return;
+  const ok=W.last!=='player'&&(tEdge-W.lastIn)<=cfg.lag&&W.lastInState;
+  if(ok){if(!inZone('player'))W.sh={...W.lastInState};
+    let type=power<1.6?'drop':power<2.6?'clear':(W.sh.y>1.9?'smash':'clear');
+    W.stats.hit++;hitFx();launch('player',planShot(W.sh.x,W.sh.y,1,type),type==='smash'?'SMASH!':type==='drop'?'Drop':'Clear');
+  }else if(W.last!=='player'&&W.sh.x<0.5&&W.sh.vx<0&&W.lastIn<performance.now()-cfg.lag){
+    const rel=W.sh.x-W.pl.x;if(rel>1.0||W.sh.y>3){W.stats.early++;show('Jaldi!',500)}else{W.stats.late++;show('Der se!',500)}
+  }
+  updStats()}
+let actx=null;
+function hitFx(){try{navigator.vibrate&&navigator.vibrate(35)}catch(e){}
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const n=actx.createBufferSource(),b=actx.createBuffer(1,2200,actx.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);n.buffer=b;const f=actx.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;n.connect(f);f.connect(actx.destination);n.start()}catch(e){}}
+
+// ---------- sensors ----------
+let sensOn=false,gotData=false,meter=0,arm=null,cool=0,gLP={x:0,y:0,z:0};
+function onMotion(e){const now=performance.now();let am=0;
+  const a=e.acceleration;
+  if(a&&a.x!=null){am=Math.hypot(a.x,a.y,a.z)}
+  else if(e.accelerationIncludingGravity&&e.accelerationIncludingGravity.x!=null){const g=e.accelerationIncludingGravity;
+    gLP.x=gLP.x*.9+g.x*.1;gLP.y=gLP.y*.9+g.y*.1;gLP.z=gLP.z*.9+g.z*.1;am=Math.hypot(g.x-gLP.x,g.y-gLP.y,g.z-gLP.z)}
+  let rm=0;const r=e.rotationRate;if(r&&r.alpha!=null)rm=Math.hypot(r.alpha,r.beta,r.gamma);
+  if(am||rm)gotData=true;
+  const M=MODES[cfg.mode];const sc=Math.max(am/(M.acc/cfg.sens),rm/(M.rot/cfg.sens));
+  meter=Math.max(meter,sc);
+  if(arm){arm.peak=Math.max(arm.peak,sc);if(now-arm.t>70){swing(arm.peak,arm.t);arm=null;cool=now+350}}
+  else if(sc>1&&now>cool){arm={t:now,peak:sc}}}
+$('sensBtn').onclick=async()=>{try{
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){const p=await DeviceMotionEvent.requestPermission();if(p!=='granted'){$('sensStat').textContent='Permission nahi mili.';return}}
+  if(!sensOn){window.addEventListener('devicemotion',onMotion);sensOn=true}
+  $('sensStat').textContent='Check ho raha hai… phone thoda hilao.';$('sensBtn').classList.add('on');
+  setTimeout(()=>{$('sensStat').textContent=gotData?'✅ Sensors chal rahe hain! Ab swing karke meter dekho.':'❌ Sensor data nahi aa raha. Page https link se kholo (file ya preview se nahi), aur Chrome use karo.'},2000)
+ }catch(err){$('sensStat').textContent='Error: '+err.message}};
+
+// touch / keyboard fallback
+let pd=null;
+cv.addEventListener('pointerdown',e=>{if(sensOn&&gotData)return;pd={x:e.clientX,y:e.clientY,t:performance.now()}});
+cv.addEventListener('pointerup',e=>{if(!pd)return;const dt=Math.max(16,performance.now()-pd.t),dist=Math.hypot(e.clientX-pd.x,e.clientY-pd.y);
+  const pw=dist<15?2.0:Math.min(3.5,1.1+dist/dt*0.9);swing(pw,pd.t);pd=null});
+addEventListener('keydown',e=>{const m={z:1.2,x:2.0,c:3.0}[e.key.toLowerCase()];if(m&&W.state!=='menu')swing(m,performance.now())});
+
+// ---------- loop ----------
+let last=performance.now();
+function tick(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
+  if(W.state==='serve'&&W.server==='ai'&&now>W.t0){launch('ai',planShot(W.sh.x,W.sh.y,-1,'serve'));hitFx()}
+  if(W.state==='rally'||W.state==='falling'){
+    const n=4;for(let i=0;i<n;i++){const px=W.sh.x;step(W.sh,dt/n);
+      if(W.state==='rally'&&Math.sign(px)!==Math.sign(W.sh.x)&&W.sh.y<NET_H){W.netHit=true;W.sh.x=-Math.sign(W.sh.vx)*0.08;W.sh.vx=0;W.sh.vy=Math.min(0,W.sh.vy)*0.2;W.state='falling'}
+      if(W.sh.y<=0){W.sh.y=0;endRally();break}}
+    W.trail.push({x:W.sh.x,y:W.sh.y});if(W.trail.length>18)W.trail.shift();
+    if(inZone('player')){W.lastIn=now;W.lastInState={...W.sh}}
+    if(inZone('ai')&&(W.sh.vy<0&&W.sh.y<2.5||W.sh.y<1.2))aiHit();
+  }
+  if(W.state==='point'&&now>W.endAt){if(W.winner){W.state='over'}else resetServe()}
+  for(const p of [W.pl,W.ai]){const d=p.tx-p.x,sp=6.5*dt;p.x+=Math.abs(d)<sp?d:Math.sign(d)*sp}
+  meter*=0.9;$('meterFill').style.width=Math.min(100,meter/3*100)+'%';
+  draw(now);requestAnimationFrame(tick)}
+function aiHit(){const errRate=cfg.ai==='easy'?0.2:0.08;let err=null;if(Math.random()<errRate)err=Math.random()<.5?'out':'net';
+  const type=W.sh.y>2.0&&Math.random()<(cfg.ai==='easy'?.2:.4)?'smash':Math.random()<.35?'drop':'clear';
+  W.ai.sw=performance.now();hitFx();launch('ai',planShot(W.sh.x,W.sh.y,-1,type,err))}
+function endRally(){if(W.state==='point')return;const x=W.sh.x;let pWin;
+  if(W.netHit)pWin=W.last==='ai';
+  else if(Math.abs(x)>HALF)pWin=W.last==='ai';
+  else pWin=x>0;
+  if(W.last===null)pWin=W.server==='ai';
+  pWin?W.score.p++:W.score.a++;W.server=pWin?'player':'ai';
+  show(W.netHit?'Net!':Math.abs(x)>HALF?'Out!':pWin?'Point!':'AI point',800);
+  $('sP').textContent=W.score.p;$('sA').textContent=W.score.a;
+  if(W.score.p>=11||W.score.a>=11){W.winner=W.score.p>W.score.a?'You win! 🏆':'AI jeet gaya';show(W.winner+' (tap = restart)',99999)}
+  W.state='point';W.endAt=performance.now()+1300}
+cv.addEventListener('click',()=>{if(W.state==='over'){W.score={p:0,a:0};W.winner=null;$('sP').textContent=0;$('sA').textContent=0;W.server='player';hideFb();resetServe()}});
+
+// ---------- draw ----------
+function draw(now){const w=cv.width=innerWidth*devicePixelRatio,h=cv.height=innerHeight*devicePixelRatio;
+  const sc=Math.min(w/15.6,h/7.2),gy=h-h*0.12,ox=w/2;const X=x=>ox+x*sc,Y=y=>gy-y*sc;
+  const gr=cx.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#0a2a22');gr.addColorStop(1,'#123f31');cx.fillStyle=gr;cx.fillRect(0,0,w,h);
+  for(let i=0;i<5;i++){cx.fillStyle='rgba(255,240,200,.05)';cx.beginPath();cx.ellipse(w*(i+.5)/5,0,w*.08,h*.5,0,0,Math.PI*2);cx.fill()}
+  cx.fillStyle='#1d7a55';cx.fillRect(0,gy,w,h-gy);cx.fillStyle='#16634a';cx.fillRect(X(-HALF),gy,X(HALF)-X(-HALF),h*0.03);
+  cx.strokeStyle='#f4f7f2';cx.lineWidth=3*devicePixelRatio;cx.beginPath();cx.moveTo(X(-HALF),gy);cx.lineTo(X(HALF),gy);cx.stroke();
+  for(const x of[-HALF,HALF,-1.98,1.98]){cx.fillStyle='#f4f7f2';cx.fillRect(X(x)-2,gy,4,h*0.03)}
+  cx.fillStyle='#ddd';cx.fillRect(X(0)-3,Y(NET_H),6,NET_H*sc);
+  cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=1;for(let y=0.8;y<NET_H;y+=0.12){cx.beginPath();cx.moveTo(X(-0.04),Y(y));cx.lineTo(X(0.04),Y(y));cx.stroke()}
+  cx.fillStyle='#fff';cx.fillRect(X(-0.08),Y(NET_H)-4,X(0.08)-X(-0.08),6);
+  cx.fillStyle='rgba(255,210,63,.07)';const zp=W.pl.x;cx.fillRect(X(zp-1.2),Y(3),(2.2)*sc,(2.65)*sc);
+  person(W.pl,1,'#ffd23f',now,X,Y,sc);person(W.ai,-1,'#ff7a59',now,X,Y,sc);
+  for(let i=0;i<W.trail.length;i++){const p=W.trail[i];cx.fillStyle=`rgba(255,255,255,${i/W.trail.length*.35})`;cx.beginPath();cx.arc(X(p.x),Y(p.y),3*devicePixelRatio,0,7);cx.fill()}
+  const s=W.sh,ang=Math.atan2(-(s.vy||-.1),s.vx||0.001);cx.save();cx.translate(X(s.x),Y(s.y));cx.rotate(ang);const u=sc*0.09;
+  cx.fillStyle='#fff';cx.beginPath();cx.moveTo(-u*2.4,-u*1.1);cx.lineTo(0,-u*.45);cx.lineTo(0,u*.45);cx.lineTo(-u*2.4,u*1.1);cx.closePath();cx.fill();
+  cx.fillStyle='#ffd23f';cx.beginPath();cx.arc(u*.35,0,u*.55,0,7);cx.fill();cx.restore();
+  cx.fillStyle='rgba(0,0,0,.25)';cx.beginPath();cx.ellipse(X(s.x),gy+3,sc*.12,sc*.03,0,0,7);cx.fill()}
+function person(p,d,col,now,X,Y,sc){const bx=X(p.x),k=sc;cx.lineCap='round';
+  cx.fillStyle='rgba(0,0,0,.3)';cx.beginPath();cx.ellipse(bx,Y(0)+3,k*.35,k*.06,0,0,7);cx.fill();
+  cx.strokeStyle=col;cx.lineWidth=k*.14;cx.beginPath();cx.moveTo(bx-k*.15,Y(0));cx.lineTo(bx,Y(.85));cx.lineTo(bx+k*.15,Y(0));cx.stroke();
+  cx.lineWidth=k*.22;cx.beginPath();cx.moveTo(bx,Y(.85));cx.lineTo(bx,Y(1.45));cx.stroke();
+  cx.fillStyle='#f1c9a5';cx.beginPath();cx.arc(bx,Y(1.65),k*.16,0,7);cx.fill();
+  const t=Math.min(1,(now-p.sw)/220),swingA=t<1?Math.sin(t*Math.PI)*2.2:0;
+  const base=-0.6+swingA*1.1;const sx=bx,sy=Y(1.4);const ux=d*Math.cos(base),uy=-Math.sin(base);
+  const ex=sx+ux*k*.5,ey=sy+uy*k*.5;
+  cx.strokeStyle='#f1c9a5';cx.lineWidth=k*.08;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();
+  const rx=ex+ux*k*.45,ry=ey+uy*k*.45;cx.strokeStyle='#222';cx.lineWidth=k*.04;cx.beginPath();cx.moveTo(ex,ey);cx.lineTo(rx,ry);cx.stroke();
+  cx.strokeStyle='#eee';cx.lineWidth=k*.035;cx.beginPath();cx.ellipse(rx+ux*k*.17,ry+uy*k*.17,k*.18,k*.11,Math.atan2(uy,ux),0,7);cx.stroke()}
+
+// ---------- UI ----------
+let fbT=0;function show(t,ms){const f=$('fb');f.textContent=t;f.style.opacity=1;clearTimeout(fbT);fbT=setTimeout(hideFb,ms)}
+function hideFb(){$('fb').style.opacity=0}
+function updStats(){$('stats').textContent=`Hits ${W.stats.hit} · Jaldi ${W.stats.early} · Der se ${W.stats.late}`}
+function syncUI(){$('mMob').classList.toggle('on',cfg.mode==='mob');$('mTv').classList.toggle('on',cfg.mode==='tv');
+  $('aiE').classList.toggle('on',cfg.ai==='easy');$('aiN').classList.toggle('on',cfg.ai==='normal');
+  $('sens').value=cfg.sens;$('sensV').textContent=(+cfg.sens).toFixed(1);$('lag').value=cfg.lag;$('lagV').textContent=cfg.lag;
+  $('modeLbl').textContent=cfg.mode==='tv'?'TV mode':'Mobile mode';saveCfg()}
+$('mMob').onclick=()=>{cfg.mode='mob';cfg.lag=MODES.mob.lag;syncUI()};
+$('mTv').onclick=()=>{cfg.mode='tv';cfg.lag=MODES.tv.lag;syncUI()};
+$('aiE').onclick=()=>{cfg.ai='easy';syncUI()};$('aiN').onclick=()=>{cfg.ai='normal';syncUI()};
+$('sens').oninput=e=>{cfg.sens=+e.target.value;syncUI()};$('lag').oninput=e=>{cfg.lag=+e.target.value;syncUI()};
+let wl=null;
+$('start').onclick=async()=>{$('menu').classList.add('hide');
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}
+  try{if(document.documentElement.requestFullscreen&&!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}
+  if(W.state==='menu'){resetServe()}else if(W.pausedState){W.state=W.pausedState;W.pausedState=null}};
+$('gear').onclick=()=>{if(W.state!=='menu'){W.pausedState=W.state;W.state='paused'}$('menu').classList.remove('hide')};
+syncUI();requestAnimationFrame(tick);
+window.__W=W;window.__plan=planShot;
+}
+</script>
+</body>
+</html>
